@@ -86,7 +86,13 @@ def meilleure(fiches, titre):
     if not cherche or not notees:
         return None
     note, fiche = max(notees, key=lambda n: n[0])
-    return fiche if note >= RESSEMBLANCE_MIN else None
+    if note >= RESSEMBLANCE_MIN:
+        return fiche
+    # Titre abrégé : « Frieren » pour « Frieren: Beyond Journey's End », premier résultat seulement
+    debut = re.compile(re.escape(titre.strip()) + r"\b", re.I)
+    if len(cherche) >= 5 and any(debut.match(n) for n in fiches[0]["noms"]):
+        return fiches[0]
+    return None
 
 
 def appliquer(anime, fiche, remplacer=False):

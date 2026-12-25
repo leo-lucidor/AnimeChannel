@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from api.anilist import meilleure  # noqa: E402
 from api.app import create_app  # noqa: E402
 from api.bibliotheque import analyser_nom, lecteur, saison_du_dossier  # noqa: E402
 from api.modeles import Anime, Episode, Favori, Profil, Suivi, Utilisateur, db  # noqa: E402
@@ -310,6 +311,12 @@ def test_anilist_automatique(app, client, anilist):
         assert fiche.affiche.startswith("local:")  # l'image du dossier est gardée
         assert (inconnu.anilist, inconnu.resumeAnime, inconnu.affiche) == (0, "Le mien", None)
     assert "Mon anime" in client.get("/?genre=Comédie").text
+
+
+def test_anilist_titre_abrege():
+    fiches = [{"noms": ["Sousou no Frieren", "Frieren: Beyond Journey's End"]}, {"noms": ["Frierenix Z"]}]
+    assert meilleure(fiches, "Frieren") is fiches[0]
+    assert meilleure(fiches, "Journey") is None and meilleure(fiches, "Frie") is None
 
 
 def test_anilist_manuel_et_panne(app, client, anilist):
