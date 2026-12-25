@@ -1,43 +1,74 @@
 {% extends 'base.html' %}
-{% block style %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
-{% endblock %}
+{% from '_macros.html' import affiche, barre, jeton with context %}
+{% block titre %}{{ 'Ma liste' if seulement_liste else 'Accueil' }}{% endblock %}
 {% block content %}
-{% if 'utilisateur' in session %}
-<div class="container-liste-anime">
-    <ul class="liste-anime">
-        {% for anime in animes %}
-        <a href="{{ url_for('episode', id=anime[1]) }}">
-            <section class="section-anime">
-                <h3>{{ anime[2] }}</h3>
-                <p>{{ anime[4] }}</p>
-                <img src="https://www.manga-sanctuary.com/img/f/45098-re-zero-kara-hajimeru-isekai-seikatsu.jpg" alt="">
-            </section>
-        </a>
-        {% endfor %}
-    </ul>
-</div>
-{% endif %}
-{% if 'utilisateur' not in session %}
-<div class="container-all-login">
-    <div class="login-container">
-        <h2>Connexion</h2>
-        <form class="form-login" action="{{ url_for('home') }}" role="form" method="POST">
-            {{ form.hidden_tag() }}
-            <div class="form-group">
-                <label for="email">E-mail</label>
-                {{ form.email(size=50, class_="form-control element", placeholder="Email") }}
-            </div>
-            <div class="form-group">
-                <label for="password">Mot de passe</label>
-                {{ form.password(size=50, class_="form-control element", placeholder="Mot de passe") }}
-            </div>
-            <div class="form-group">
-                <input type="submit" value="Se Connecter" class="element">
-                <p>{{ erreur }}</p>
-            </div>
-        </form>
+{% if not total %}
+<div class="vide">
+    <h1>Votre vidéothèque est vide</h1>
+    <p>Rangez vos vidéos dans <code>{{ dossier }}</code>, un dossier par anime, puis lancez l'import.</p>
+    <div class="actions centre">
+        <form action="{{ url_for('lancer_scan') }}" method="post">{{ jeton() }}<button class="bouton">Importer mes vidéos</button></form>
+        <a class="bouton discret" href="{{ url_for('ajouter') }}">Ajouter avec un lien</a>
     </div>
 </div>
+{% else %}
+
+{% if reprendre %}
+{% set premier = reprendre[0] %}
+<section class="une">
+    <a href="{{ url_for('regarder', id=premier.idEpisode) }}" tabindex="-1" aria-hidden="true">{{ affiche(premier.anime) }}</a>
+    <div>
+        <h1>{{ premier.anime.nomA }}</h1>
+        <p>Épisode {{ premier.numeroEpisode }}{% if premier.nomE != 'Épisode %s' % premier.numeroEpisode %} : {{ premier.nomE }}{% endif %}</p>
+        {{ barre(suivi.get(premier.idEpisode)) }}
+        <div class="actions">
+            <a class="bouton" href="{{ url_for('regarder', id=premier.idEpisode) }}">{{ 'Reprendre' if suivi.get(premier.idEpisode) else "Lancer l'épisode" }}</a>
+            <a class="bouton discret" href="{{ url_for('anime', id=premier.idAnime) }}">Tous les épisodes</a>
+        </div>
+    </div>
+</section>
+{% if reprendre|length > 1 %}
+<section>
+    <h2>Continuer à regarder</h2>
+    <ul class="grille">
+        {% for episode in reprendre[1:] %}
+        <li><a class="carte" href="{{ url_for('regarder', id=episode.idEpisode) }}">
+            {{ affiche(episode.anime) }}{{ barre(suivi.get(episode.idEpisode)) }}
+            <strong>{{ episode.anime.nomA }}</strong><small>Épisode {{ episode.numeroEpisode }}</small>
+        </a></li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
+{% endif %}
+
+<section>
+    <div class="titre-section">
+        <h2>{% if recherche %}Résultats pour « {{ recherche }} »{% elif seulement_liste %}Ma liste{% else %}Tous mes animes{% endif %}</h2>
+        {% if categories|length > 1 and not recherche and not seulement_liste %}
+        <nav class="filtres" aria-label="Catégories">
+            <a href="{{ url_for('home') }}" {% if not categorie %}aria-current="true"{% endif %}>Tous</a>
+            {% for id, nom in categories %}
+            <a href="{{ url_for('home', categorie=id) }}" {% if categorie == id %}aria-current="true"{% endif %}>{{ nom }}</a>
+            {% endfor %}
+        </nav>
+        {% endif %}
+    </div>
+    {% if animes %}
+    <ul class="grille">
+        {% for anime in animes %}
+        <li><a class="carte" href="{{ url_for('anime', id=anime.idAnime) }}">
+            {{ affiche(anime) }}
+            <strong>{{ anime.nomA }}</strong>
+            <small>{{ anime.episodes|length }} épisode{{ 's' if anime.episodes|length > 1 }}</small>
+        </a></li>
+        {% endfor %}
+    </ul>
+    {% elif seulement_liste %}
+    <p>Votre liste est vide. Ouvrez un anime et choisissez « Ajouter à ma liste ».</p>
+    {% else %}
+    <p>Aucun anime ne correspond. <a href="{{ url_for('home') }}">Voir tous les animes</a></p>
+    {% endif %}
+</section>
 {% endif %}
 {% endblock %}
