@@ -5,13 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="dark">
     <title>{% block titre %}Accueil{% endblock %} - Anime Channel</title>
+    <meta name="theme-color" content="#171515">
+    <meta name="apple-mobile-web-app-title" content="Anime Channel">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
+    <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+    <link rel="icon" href="{{ url_for('static', filename='img/icone-192.png') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/icone-180.png') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fjalla+One&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
 </head>
 <body>
-    {% if utilisateur %}
+    {% if profil %}
     <header class="entete">
         <a class="logo" href="{{ url_for('home') }}"><img src="{{ url_for('static', filename='img/logo.png') }}" alt="Anime Channel, accueil" width="142" height="40"></a>
         <form class="recherche" action="{{ url_for('home') }}" role="search">
@@ -20,10 +27,8 @@
         <nav>
             <a href="{{ url_for('home', liste=1) }}">Ma liste</a>
             <a href="{{ url_for('ajouter') }}">Ajouter</a>
-            <form action="{{ url_for('deconnexion') }}" method="post">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button class="lien" title="Connecté en tant que {{ utilisateur.nom }}">Déconnexion</button>
-            </form>
+            <a href="{{ url_for('stats') }}">Stats</a>
+            <a class="profil-actif" href="{{ url_for('profils') }}" title="Changer de profil"><span class="pastille c{{ profil.couleur }}" aria-hidden="true">{{ profil.nom[0]|upper }}</span><span class="profil-nom">{{ profil.nom }}</span></a>
         </nav>
     </header>
     {% endif %}
@@ -33,6 +38,7 @@
         {% endfor %}
         {% block content %}{% endblock %}
     </main>
+    <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("{{ url_for('service_worker') }}");</script>
     {% block script %}{% endblock %}
 </body>
 </html>

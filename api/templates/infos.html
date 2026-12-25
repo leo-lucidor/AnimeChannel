@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import jeton with context %}
+{% block titre %}Remplir la fiche{% endblock %}
+{% block content %}
+<div class="etroit">
+    <h1>Remplir la fiche de {{ anime.nomA }}</h1>
+    <p>Choisissez le bon anime. Son affiche, son résumé (en anglais), ses genres et son année remplaceront ceux de la fiche.</p>
+    <form class="recherche-infos" method="get">
+        <input type="search" name="q" value="{{ terme }}" aria-label="Titre à chercher sur AniList">
+        <button class="bouton discret">Chercher</button>
+    </form>
+    {% if erreur %}<p class="erreur" role="alert">{{ erreur }}</p>
+    {% elif not resultats %}<p>Aucun résultat. Essayez le titre japonais ou anglais.</p>{% endif %}
+    <ul class="resultats">
+        {% for r in resultats %}
+        <li>
+            {% if r.affiche %}<img src="{{ r.affiche }}" alt="" width="70" height="100" loading="lazy">{% endif %}
+            <div><strong>{{ r.titre }}</strong><br><small>{{ [r.annee or '', r.genres|join(', ')]|select|join(', ') }}</small></div>
+            <form method="post">{{ jeton() }}<input type="hidden" name="q" value="{{ terme }}">
+                <button class="bouton discret" name="choix" value="{{ r.id }}" aria-label="Choisir {{ r.titre }}">Choisir</button></form>
+        </li>
+        {% endfor %}
+    </ul>
+    <p><a href="{{ url_for('anime', id=anime.idAnime) }}">Retour à la fiche</a></p>
+</div>
+{% endblock %}

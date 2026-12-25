@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% from '_macros.html' import jeton with context %}
+{% block titre %}Profils{% endblock %}
+{% block content %}
+<div class="profils">
+    <h1>{{ 'Gérer les profils' if gerer else 'Qui regarde ?' }}</h1>
+    <ul>
+        {% for p in profils %}
+        <li>
+            {% if gerer %}
+            <span class="pastille grande c{{ p.couleur }}" aria-hidden="true">{{ p.nom[0]|upper }}</span>
+            <form action="{{ url_for('modifier_profil', id=p.idProfil) }}" method="post">{{ jeton() }}
+                <input name="nom" value="{{ p.nom }}" maxlength="40" required aria-label="Nom du profil {{ p.nom }}">
+                <button class="lien">Renommer</button></form>
+            {% if profils|length > 1 %}
+            <form action="{{ url_for('supprimer_profil', id=p.idProfil) }}" method="post" onsubmit="return confirm('Supprimer ce profil, sa progression, sa liste et ses notes ?')">{{ jeton() }}
+                <button class="lien" aria-label="Supprimer le profil {{ p.nom }}">Supprimer</button></form>
+            {% endif %}
+            {% else %}
+            <form action="{{ url_for('choisir_profil', id=p.idProfil) }}" method="post">{{ jeton() }}
+                <button class="choix"><span class="pastille grande c{{ p.couleur }}" aria-hidden="true">{{ p.nom[0]|upper }}</span>{{ p.nom }}</button></form>
+            {% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    <form class="nouveau" action="{{ url_for('ajouter_profil') }}" method="post">{{ jeton() }}
+        <input name="nom" maxlength="40" required placeholder="Nom du nouveau profil" aria-label="Nom du nouveau profil">
+        <button class="bouton discret">Ajouter</button>
+    </form>
+    <div class="actions centre">
+        <a class="lien" href="{{ url_for('profils', gerer=None if gerer else 1) }}">{{ 'Terminé' if gerer else 'Gérer les profils' }}</a>
+        <form action="{{ url_for('deconnexion') }}" method="post">{{ jeton() }}<button class="lien">Déconnexion</button></form>
+    </div>
+</div>
+{% endblock %}

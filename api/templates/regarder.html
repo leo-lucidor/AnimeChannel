@@ -1,22 +1,35 @@
 {% extends 'base.html' %}
 {% from '_macros.html' import jeton with context %}
-{% block titre %}{{ anime.nomA }}, épisode {{ episode.numeroEpisode }}{% endblock %}
+{% block titre %}{{ anime.nomA }}, {{ episode.libelle }}{% endblock %}
 {% block content %}
 {% set vu = progression and progression.vu %}
-<div class="lecteur">
-    <div class="ecran">
-        {% if genre == 'video' %}
-        <video id="video" controls preload="metadata" src="{{ adresse }}"
-               data-progression="{{ url_for('progression', id=episode.idEpisode) }}"
-               data-jeton="{{ csrf_token() }}"
-               data-position="{{ progression.position if progression and not vu else 0 }}"
-               {% if suivant %}data-suivant="{{ url_for('regarder', id=suivant.idEpisode) }}#auto"{% endif %}>
-            {% if sous_titres %}<track kind="subtitles" srclang="fr" label="Français" src="{{ sous_titres }}" default>{% endif %}
-        </video>
+<div class="lecteur" id="lecteur" data-jeton="{{ csrf_token() }}"
+     {% if local and ffmpeg %}data-conversion="{{ url_for('convertir', id=episode.idEpisode) }}"{% endif %}
+     {% if ffmpeg and suivant and suivant.lienEpisode.startswith('local:') %}data-preparer="{{ url_for('convertir', id=suivant.idEpisode, avance=1) }}"{% endif %}>
+    <div class="ecran" id="ecran">
+        {% if genre in ('video', 'conversion') %}
+        <div class="avis" id="conversion" {% if genre == 'video' %}hidden{% endif %}>
+            <h2>Préparation de la vidéo</h2>
+            <p id="etape">Votre navigateur ne lit pas ce format, le site le convertit. Vous pouvez laisser cette page ouverte ou revenir plus tard.</p>
+            <progress id="avancement" max="100" value="0" aria-label="Avancement de la conversion"></progress>
+            <p id="pourcent">En attente</p>
+        </div>
         <div class="avis" id="erreur" hidden>
             <h2>Cette vidéo ne peut pas être lue</h2>
-            <p>Votre navigateur ne prend sans doute pas en charge son format. Convertissez le fichier en MP4 (H.264 et AAC), la méthode est dans le README.</p>
+            <p id="raison">{% if ffmpeg %}Le fichier est peut-être abîmé ou incomplet.{% else %}Installez ffmpeg sur l'ordinateur qui héberge le site : il convertira ce format tout seul. Le README explique comment faire.{% endif %}</p>
         </div>
+        {% endif %}
+        {% if genre == 'video' %}
+        <video id="video" controls playsinline preload="metadata" src="{{ adresse }}"
+               data-progression="{{ url_for('progression', id=episode.idEpisode) }}"
+               data-position="{{ progression.position if progression and not vu else 0 }}"
+               {% if converti %}data-converti{% endif %}
+               {% if opening %}data-opening="{{ opening[0] }},{{ opening[1] }}"{% endif %}
+               {% if suivant %}data-suivant="{{ url_for('regarder', id=suivant.idEpisode) }}#auto"{% endif %}>
+            {% if sous_titres %}<track kind="subtitles" srclang="fr" label="Sous-titres" src="{{ sous_titres }}" default>{% endif %}
+        </video>
+        <button class="bouton plein-ecran" id="plein-ecran" hidden>Plein écran</button>
+        <button class="bouton passer" id="passer" hidden>Passer l'opening</button>
         <div class="avis" id="fin" hidden>
             <p>Épisode suivant dans <span id="secondes">8</span> s</p>
             <div class="actions centre">
@@ -25,13 +38,13 @@
             </div>
         </div>
         {% elif genre == 'iframe' %}
-        <iframe src="{{ adresse }}" title="{{ anime.nomA }}, épisode {{ episode.numeroEpisode }}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+        <iframe src="{{ adresse }}" title="{{ anime.nomA }}, {{ episode.libelle }}" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
         {% elif genre == 'externe' and adresse %}
         <div class="avis">
             <h2>Cet épisode se regarde sur son site d'origine</h2>
             <a class="bouton" href="{{ adresse }}" target="_blank" rel="noopener noreferrer">Ouvrir l'épisode</a>
         </div>
-        {% else %}
+        {% elif genre != 'conversion' %}
         <div class="avis">
             <h2>Fichier introuvable</h2>
             <p>La vidéo a été déplacée, renommée ou son disque n'est pas branché.</p>
@@ -41,23 +54,44 @@
 
     <div class="sous-ecran">
         <div>
-            <h1><a href="{{ url_for('anime', id=anime.idAnime) }}">{{ anime.nomA }}</a></h1>
-            <p>Épisode {{ episode.numeroEpisode }}{% if episode.nomE != 'Épisode %s' % episode.numeroEpisode %} : {{ episode.nomE }}{% endif %}</p>
+            <h1><a href="{{ url_for('anime', id=anime.idAnime, saison=episode.saison) }}">{{ anime.nomA }}</a></h1>
+            <p>{{ episode.libelle }}{% if episode.titre %} : {{ episode.titre }}{% endif %}</p>
         </div>
         <div class="actions">
+            {% if genre == 'video' %}<button class="bouton discret" id="avancer" title="Avancer de 85 secondes">+85 s</button>{% endif %}
             {% if precedent %}<a class="bouton discret" href="{{ url_for('regarder', id=precedent.idEpisode) }}">Précédent</a>{% endif %}
             <form action="{{ url_for('basculer_vu', id=episode.idEpisode) }}" method="post">{{ jeton() }}<button class="bouton discret">{{ 'Marquer non vu' if vu else 'Marquer vu' }}</button></form>
             {% if suivant %}<a class="bouton" href="{{ url_for('regarder', id=suivant.idEpisode) }}">Épisode suivant</a>{% endif %}
         </div>
     </div>
-    {% if genre == 'video' %}<p class="touches discret-texte">Espace : pause. Flèches : reculer ou avancer de 10 s, volume. F : plein écran. M : muet.</p>{% endif %}
+    {% if genre == 'video' %}
+    <p class="touches discret-texte">Espace : pause. Flèches : reculer ou avancer de 10 s, volume. S : passer l'opening. F : plein écran. M : muet.</p>
+    <details>
+        <summary>Régler l'opening</summary>
+        <form class="champs opening" action="{{ url_for('regler_opening', id=anime.idAnime) }}" method="post">{{ jeton() }}
+            <input type="hidden" name="episode" value="{{ episode.idEpisode }}">
+            <label>Début <input name="debut" id="debut" inputmode="numeric" placeholder="1:20" value="{{ temps(anime.openingDebut) }}"></label>
+            <button type="button" class="bouton discret" data-instant="debut">Début : maintenant</button>
+            <label>Fin <input name="fin" id="fin-opening" inputmode="numeric" placeholder="2:50" value="{{ temps(anime.openingFin) }}"></label>
+            <button type="button" class="bouton discret" data-instant="fin-opening">Fin : maintenant</button>
+            <button class="bouton">Enregistrer</button>
+        </form>
+        <p class="discret-texte">Ce réglage vaut pour tous les épisodes de l'anime. Sans réglage, le site utilise les chapitres de la vidéo s'il y en a.</p>
+    </details>
+    {% endif %}
 
+    {% if anime.saisons|length > 1 %}
+    <nav class="filtres saisons" aria-label="Saisons">
+        {% for s in anime.saisons %}<a href="{{ url_for('anime', id=anime.idAnime, saison=s) }}" {% if s == episode.saison %}aria-current="true"{% endif %}>{{ 'Saison %s' % s if s else 'Hors-série' }}</a>{% endfor %}
+    </nav>
+    {% endif %}
     <nav class="numeros" aria-label="Épisodes">
-        {% for e in anime.episodes %}
+        {% for e in anime.episodes if e.saison == episode.saison %}
         {% set p = suivi.get(e.idEpisode) %}
         <a href="{{ url_for('regarder', id=e.idEpisode) }}" title="{{ e.nomE }}{{ ' (vu)' if p and p.vu }}" class="{{ 'deja-vu' if p and p.vu }}" {% if e.idEpisode == episode.idEpisode %}aria-current="page"{% endif %}>{{ e.numeroEpisode }}</a>
         {% endfor %}
     </nav>
 </div>
 {% endblock %}
-{% block script %}{% if genre == 'video' %}<script src="{{ url_for('static', filename='js/script.js') }}"></script>{% endif %}{% endblock %}
+{% block script %}{% if genre in ('video', 'conversion') %}<script src="{{ url_for('static', filename='js/conversion.js') }}"></script>{% endif %}
+{% if genre == 'video' %}<script src="{{ url_for('static', filename='js/script.js') }}"></script>{% elif genre == 'conversion' %}<script>convertir();</script>{% endif %}{% endblock %}

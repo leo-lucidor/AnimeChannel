@@ -1,11 +1,12 @@
 # Anime Channel
 
 Site personnel pour regarder ses animes : import des vidéos du disque, reprise de lecture,
-épisode suivant automatique, sous-titres, liste personnelle.
+épisode suivant automatique, sous-titres, saisons, profils, notes et statistiques.
 
 ## Démarrer
 
-Python 3.10 ou plus récent.
+Il faut Python 3.10 ou plus récent, et de préférence [ffmpeg](https://ffmpeg.org) pour lire les MKV :
+`winget install ffmpeg` (Windows), `brew install ffmpeg` (Mac), `sudo apt install ffmpeg` (Linux).
 
 ```bash
 python -m venv .venv
@@ -31,23 +32,47 @@ animes/
     02.mp4
   Autre anime/
     Saison 1/
-      S01E01.mp4
+      S01E01.mkv
+    Saison 2/
+    Films/                       # ou OAV, Bonus... : rangés dans « Hors-série »
 ```
 
-Puis **Ajouter > Importer**. On peut relancer l'import à tout moment, seuls les nouveaux fichiers sont ajoutés.
+Les nouvelles vidéos apparaissent toutes seules, moins d'une minute après la fin de leur copie
+(`IMPORT_AUTO=0` pour désactiver). Une vidéo retirée du site n'est pas réimportée ; la page
+**Ajouter** permet de la remettre.
 
-## Une vidéo ne se lit pas
+## Formats de vidéo
 
-Les navigateurs lisent surtout le MP4 (H.264 et AAC). Pour convertir un MKV avec [ffmpeg](https://ffmpeg.org) :
+Avec ffmpeg installé, le site convertit les fichiers que les navigateurs ne lisent pas (MKV, HEVC, AC-3...)
+et récupère leurs sous-titres texte, en français de préférence.
 
-```bash
-ffmpeg -i entree.mkv -map 0:v:0 -map 0:a:0 -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart sortie.mp4
-ffmpeg -i entree.mkv -map 0:s:0 sortie.srt    # sous-titres intégrés (texte)
-```
+- Vidéo en H.264 : quelques secondes. HEVC ou 10 bits : plusieurs minutes, selon le processeur.
+- L'épisode suivant est préparé pendant qu'on regarde.
+- Les originaux ne sont pas modifiés. Les copies vont dans `instance/conversions`, 20 Go au maximum
+  (`CACHE_DIR`, `CACHE_GO`).
+- Limites : les sous-titres en images (PGS, VobSub) ne sont pas repris, et les sous-titres ASS perdent leur mise en forme.
 
-Si la vidéo est déjà en H.264, remplacer `-c:v libx264 -pix_fmt yuv420p` par `-c:v copy` : c'est presque instantané.
+## Fiches AniList
 
-## Ajouter un compte
+Affiche, résumé (en anglais), genres et année sont cherchés sur [AniList](https://anilist.co) à partir du nom du dossier.
+Seuls les champs vides sont remplis, et seulement si le titre correspond bien. Sinon : **Modifier > Remplir avec AniList**.
+Les titres des dossiers sont donc envoyés à AniList ; `ANILIST_AUTO=0` coupe la recherche automatique.
+
+## Passer l'opening
+
+Le bouton « Passer l'opening » (touche S) apparaît si la vidéo contient un chapitre « Opening », ou si on a donné ses
+temps dans **Régler l'opening**, sous le lecteur. Le bouton « +85 s » marche toujours.
+
+## Installer l'application sur son téléphone
+
+- iPhone : ouvrir le site dans Safari, puis Partager > Sur l'écran d'accueil.
+- Android : Chrome exige une adresse HTTPS. Le plus simple est [Tailscale](https://tailscale.com) sur le PC et le
+  téléphone, puis `tailscale serve 5000` : le site devient accessible en HTTPS à vos seuls appareils.
+
+## Profils et comptes
+
+Un compte peut avoir 12 profils, chacun avec sa progression, sa liste, ses notes et ses statistiques. Les profils
+n'ont pas de mot de passe. Pour un accès vraiment séparé, créer un autre compte :
 
 ```bash
 flask --app api.index creer-compte
@@ -56,7 +81,7 @@ flask --app api.index creer-compte
 ## Base de données
 
 SQLite par défaut, dans `instance/`. Pour réutiliser une base MySQL, dont celle de l'ancienne version du site,
-renseigner `DATABASE_URL` dans `.env`. Les tables manquantes et la colonne `affiche` sont ajoutées au démarrage,
+renseigner `DATABASE_URL` dans `.env`. Les tables et colonnes manquantes sont ajoutées au démarrage,
 et les anciens mots de passe en clair sont hachés à la première connexion.
 
 ## Tests

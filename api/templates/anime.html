@@ -6,24 +6,37 @@
     {{ affiche(anime) }}
     <div>
         <h1>{{ anime.nomA }}</h1>
-        <p class="discret-texte">{{ anime.categorie.nomC }}, {{ anime.episodes|length }} épisode{{ 's' if anime.episodes|length > 1 }}</p>
+        <p class="discret-texte">{% for n in anime.etiquettes %}{{ n }}, {% endfor %}{% if anime.annee %}{{ anime.annee }}, {% endif %}{{ anime.episodes|length }} épisode{{ 's' if anime.episodes|length > 1 }}</p>
         {% if anime.resumeAnime %}<p class="resume">{{ anime.resumeAnime }}</p>{% endif %}
         <div class="actions">
             {% if a_lancer %}
-            <a class="bouton" href="{{ url_for('regarder', id=a_lancer.idEpisode) }}">{{ 'Reprendre' if commence else 'Regarder' }} l'épisode {{ a_lancer.numeroEpisode }}</a>
+            <a class="bouton" href="{{ url_for('regarder', id=a_lancer.idEpisode) }}">{{ 'Reprendre' if commence else 'Regarder' }} {% if anime.saisons == [1] %}l'épisode {{ a_lancer.numeroEpisode }}{% else %}{{ a_lancer.libelle[0]|lower }}{{ a_lancer.libelle[1:] }}{% endif %}</a>
             {% endif %}
             <form action="{{ url_for('basculer_liste', id=anime.idAnime) }}" method="post">{{ jeton() }}
                 <button class="bouton discret">{{ 'Retirer de ma liste' if dans_liste else 'Ajouter à ma liste' }}</button></form>
             <a class="bouton discret" href="{{ url_for('modifier', id=anime.idAnime) }}">Modifier</a>
         </div>
+        <form class="note" action="{{ url_for('noter_anime', id=anime.idAnime) }}" method="post">{{ jeton() }}
+            <span>Ma note</span>
+            <span class="etoiles">
+            {% for n in range(1, 6) %}<button name="valeur" value="{{ n }}" class="{{ 'pleine' if n <= note }}" aria-label="{{ n }} sur 5{{ ' (note actuelle, cliquer pour effacer)' if n == note }}" title="{{ 'Effacer ma note' if n == note else '%s sur 5' % n }}">★</button>{% endfor %}
+            </span>
+        </form>
     </div>
 </div>
 
 <section>
-    <h2>Épisodes</h2>
-    {% if anime.episodes %}
+    <div class="titre-section">
+        <h2>Épisodes</h2>
+        {% if anime.saisons|length > 1 %}
+        <nav class="filtres" aria-label="Saisons">
+            {% for s in anime.saisons %}<a href="{{ url_for('anime', id=anime.idAnime, saison=s) }}" {% if s == saison %}aria-current="true"{% endif %}>{{ 'Saison %s' % s if s else 'Hors-série' }}</a>{% endfor %}
+        </nav>
+        {% endif %}
+    </div>
+    {% if episodes %}
     <ol class="episodes">
-        {% for episode in anime.episodes %}
+        {% for episode in episodes %}
         {% set p = suivi.get(episode.idEpisode) %}
         <li>
             <a href="{{ url_for('regarder', id=episode.idEpisode) }}">
@@ -32,7 +45,7 @@
                 {% if p and p.vu %}<span class="vu">Vu</span>{% endif %}
             </a>
             <form action="{{ url_for('supprimer_episode', id=episode.idEpisode) }}" method="post"
-                  onsubmit="return confirm('Retirer cet épisode du site ?')">{{ jeton() }}
+                  onsubmit="return confirm('Retirer cet épisode du site ? Votre fichier vidéo sera conservé.')">{{ jeton() }}
                 <button class="lien" aria-label="Retirer l'épisode {{ episode.numeroEpisode }}">Retirer</button></form>
         </li>
         {% endfor %}
@@ -44,7 +57,8 @@
         <summary>Ajouter un épisode avec un lien</summary>
         <form class="champs ligne" action="{{ url_for('ajouter_episode', id=anime.idAnime) }}" method="post">
             {{ jeton() }}
-            <label class="court">Numéro <input type="number" name="numero" min="0" required value="{{ (anime.episodes[-1].numeroEpisode if anime.episodes else 0) + 1 }}"></label>
+            <label>Saison <input type="number" name="saison" min="0" max="99" required value="{{ saison }}" title="0 pour un hors-série"></label>
+            <label>Numéro <input type="number" name="numero" min="0" required value="{{ (episodes[-1].numeroEpisode if episodes else 0) + 1 }}"></label>
             <label>Titre (facultatif) <input name="nom" maxlength="255"></label>
             <label>Lien <input type="url" name="lien" maxlength="255" required placeholder="https://"></label>
             <button class="bouton">Ajouter l'épisode</button>
