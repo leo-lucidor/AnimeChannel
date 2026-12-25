@@ -30,7 +30,7 @@ GENRES = {"Adventure": "Aventure", "Comedy": "Comédie", "Drama": "Drame", "Fant
           "Horror": "Horreur", "Mahou Shoujo": "Magical girl", "Music": "Musique",
           "Mystery": "Mystère", "Psychological": "Psychologique", "Sci-Fi": "Science-fiction",
           "Slice of Life": "Tranche de vie", "Supernatural": "Surnaturel"}
-RESSEMBLANCE_MIN = 0.8
+RESSEMBLANCE_MIN = 0.88  # « Naruto » et « Boruto » sont à 0,83
 
 
 class ErreurAniList(Exception):

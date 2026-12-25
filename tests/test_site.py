@@ -316,6 +316,7 @@ def test_anilist_automatique(app, client, anilist):
 def test_anilist_titre_abrege():
     fiches = [{"noms": ["Sousou no Frieren", "Frieren: Beyond Journey's End"]}, {"noms": ["Frierenix Z"]}]
     assert meilleure(fiches, "Frieren") is fiches[0]
+    assert meilleure([{"noms": ["Boruto"]}], "Naruto") is None
     assert meilleure(fiches, "Journey") is None and meilleure(fiches, "Frie") is None
 
 
