@@ -1,7 +1,7 @@
 // Garde l'habillage du site en cache et affiche une page claire quand il est injoignable.
 // Les vidéos et les pages personnelles ne sont jamais mises en cache.
-const CACHE = "anime-channel-1";
-const HORS_LIGNE = "/hors-ligne";
+const CACHE = "anime-channel-2";
+const HORS_LIGNE = "/static/hors-ligne.html";
 
 self.addEventListener("install", (e) => {
     e.waitUntil(caches.open(CACHE).then((c) => c.addAll([HORS_LIGNE, "/static/img/logo.png"])));

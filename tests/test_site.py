@@ -39,9 +39,9 @@ def app(tmp_path):
 @pytest.fixture
 def client(app):
     c = app.test_client()
-    r = c.post("/installation", data={"nom": "Léo", "email": "a@b.fr", "mot_de_passe": "motdepasse"})
-    assert r.status_code == 302
-    c.post("/scanner")
+    r = c.post("/api/installation", json={"nom": "Léo", "email": "a@b.fr", "motDePasse": "motdepasse"})
+    assert r.status_code == 200
+    c.post("/api/scanner")
     return c
 
 
@@ -70,66 +70,101 @@ def test_liens(lien, genre):
 
 def test_acces_reserve(app, client):
     anonyme = app.test_client()
-    for page in ("/", "/video/1", "/sous-titres/1", "/affiche/1", "/anime/1"):
-        assert anonyme.get(page).location == "/connexion"
-    assert anonyme.post("/scanner").status_code == 401
-    assert anonyme.get("/installation").location == "/connexion"
-    faux = anonyme.post("/connexion", data={"email": "' or 1=1 -- ", "mot_de_passe": "x"})
-    assert "incorrect" in faux.text
-    assert anonyme.post("/connexion", data={"email": "A@b.fr", "mot_de_passe": "motdepasse"}).location == "/"
+    for page in ("catalogue", "animes/1", "animes/1/affiche", "episodes/1", "episodes/1/video",
+                 "episodes/1/sous-titres", "stats", "gestion"):
+        assert anonyme.get(f"/api/{page}").status_code == 401, page
+    assert anonyme.post("/api/scanner").status_code == 401
+    assert anonyme.get("/api/session").json["connecte"] is False
+    assert anonyme.post("/api/installation", json={"nom": "x", "email": "x@x", "motDePasse": "x" * 9}).status_code == 403
+    faux = anonyme.post("/api/connexion", json={"email": "' or 1=1 -- ", "motDePasse": "x"})
+    assert faux.status_code == 400 and "incorrect" in faux.json["erreur"]
+    assert anonyme.post("/api/connexion", json=[1]).status_code == 400
+    assert anonyme.post("/api/connexion", json={"email": "A@b.fr", "motDePasse": "motdepasse"}).status_code == 200
+    assert anonyme.get("/api/session").json["profil"]["nom"] == "Léo"
 
 
-def test_import_et_pages(app, client):
-    client.post("/scanner")  # un second import ne crée pas de doublon
-    with app.app_context():
-        assert [(e.numeroEpisode, e.nomE) for e in Episode.query] == [(1, "Début"), (2, "Épisode 2")]
-        assert Anime.query.count() == 1
-    for page in ("/", "/?q=mon", "/?liste=1", "/anime/1", "/regarder/1", "/ajouter", "/anime/1/modifier", "/stats", "/profils",
-                 "/profils?gerer=1", "/sw.js", "/hors-ligne", "/static/manifest.webmanifest"):
-        assert client.get(page).status_code == 200, page
-    assert client.get("/affiche/1").data == b"img"
-    assert client.get("/anime/99").status_code == 404
-    partiel = client.get("/video/1", headers={"Range": "bytes=10-19"})
+def test_application_react(app):
+    """Les pages renvoient l'application construite, les adresses d'API inconnues une erreur JSON."""
+    c = app.test_client()
+    for page in ("/", "/anime/1", "/regarder/3"):
+        assert '<div id="racine">' in c.get(page).text
+    assert c.get("/sw.js").status_code == c.get("/static/manifest.webmanifest").status_code == 200
+    inconnu = c.get("/api/inconnu")
+    assert inconnu.status_code == 404 and inconnu.json["erreur"]
+
+
+def test_import_et_donnees(app, client):
+    client.post("/api/scanner")  # un second import ne crée pas de doublon
+    catalogue = client.get("/api/catalogue").json
+    assert [(a["titre"], a["nbEpisodes"]) for a in catalogue["animes"]] == [("Mon anime", 2)]
+    fiche = client.get("/api/animes/1").json
+    assert [(e["numero"], e["nom"], e["titre"]) for e in fiche["episodes"]] == [
+        (1, "Début", "Début"), (2, "Épisode 2", None)]
+    assert client.get(fiche["affiche"]).data == b"img"
+    assert client.get("/api/animes/99").status_code == 404
+    episode = client.get("/api/episodes/1").json
+    assert (episode["genre"], episode["precedent"], episode["suivant"]) == ("video", None, 2)
+    partiel = client.get(episode["adresse"], headers={"Range": "bytes=10-19"})
     assert partiel.status_code == 206 and partiel.data == bytes(range(10, 20))
-    assert "00:00:01.500 --> 00:00:02.000\nBonjour, toi" in client.get("/sous-titres/1").text
+    assert "00:00:01.500 --> 00:00:02.000\nBonjour, toi" in client.get(episode["sousTitres"]).text
+
+
+def test_fiche_a_la_main(client):
+    assert client.post("/api/animes", json={"titre": ""}).status_code == 400
+    assert client.post("/api/animes", json={"titre": "A", "affiche": "javascript:x"}).status_code == 400
+    assert client.post("/api/animes", json={"titre": "A", "annee": "20x"}).status_code == 400
+    id = client.post("/api/animes", json={"titre": "A", "annee": 2016, "genres": "Action, Action,Drame"}).json["id"]
+    assert client.get(f"/api/animes/{id}").json["etiquettes"] == ["Action", "Drame"]
+    lien = {"numero": "1", "saison": "1", "lien": "https://youtu.be/abc"}
+    assert client.post(f"/api/animes/{id}/episodes", json=lien).status_code == 200
+    assert "existe déjà" in client.post(f"/api/animes/{id}/episodes", json=lien).json["erreur"]
+    assert client.get("/api/episodes/3").json["genre"] == "iframe"
 
 
 def test_renommer_garde_le_lien_avec_le_dossier(app, client, tmp_path):
-    client.post("/anime/1/modifier", data={"nom": "Autre titre"})
+    client.put("/api/animes/1", json={"titre": "Autre titre"})
     (tmp_path / "animes" / "Mon anime" / "03.mp4").write_bytes(b"x")
-    client.post("/scanner")
+    client.post("/api/scanner")
     with app.app_context():
         assert [(a.nomA, len(a.episodes)) for a in Anime.query] == [("Autre titre", 3)]
         assert Anime.query.one().affiche  # l'affiche du dossier est conservée
 
 
 def test_progression(client):
-    assert client.post("/progression/1", json={"position": 50, "duree": 100}).json == {"vu": False}
-    assert "Reprendre l'épisode 1" in client.get("/anime/1").text
-    assert client.post("/progression/1", json={"position": 95, "duree": 100}).json == {"vu": True}
-    assert "Reprendre l'épisode 2" in client.get("/anime/1").text
+    envoyer = lambda donnees: client.post("/api/episodes/1/progression", json=donnees)
+    assert envoyer({"position": 50, "duree": 100}).json == {"vu": False}
+    assert client.get("/api/animes/1").json["aLancer"]["id"] == 1
+    assert client.get("/api/episodes/1").json["position"] == 50
+    assert envoyer({"position": 95, "duree": 100}).json == {"vu": True}
+    assert client.get("/api/animes/1").json["aLancer"]["id"] == 2
     for mauvais in ({}, {"position": "nan", "duree": 1}, {"position": 5, "duree": 1}, [1],
                     {"position": 1, "duree": 2, "regarde": "nan"}):
-        assert client.post("/progression/1", json=mauvais).status_code == 400
-    client.post("/anime/1/supprimer")
-    assert client.get("/regarder/1").status_code == 404
-    assert client.get("/").status_code == 200
+        assert envoyer(mauvais).status_code == 400
+    for vu in (False, False, True, True):
+        client.put("/api/episodes/1/vu", json={"vu": vu})
+        assert client.get("/api/episodes/1").json["vu"] is vu
+    client.delete("/api/animes/1")
+    assert client.get("/api/episodes/1").status_code == 404
+    assert client.get("/api/catalogue").json["animes"] == []
 
 
 def test_pas_de_sortie_du_dossier(app, client):
     with app.app_context():
-        episode = db.session.get(Episode, 1)
-        episode.lienEpisode = "local:../secret.mp4"
+        db.session.get(Episode, 1).lienEpisode = "local:../secret.mp4"
         db.session.commit()
-    assert client.get("/video/1").status_code == 404
-    client.post("/anime/1/episodes", data={"numero": 9, "lien": "local:../secret.mp4"})
-    with app.app_context():
-        assert Episode.query.filter_by(numeroEpisode=9).count() == 0
+    assert client.get("/api/episodes/1/video").status_code == 404
+    assert client.get("/api/episodes/1").json["genre"] == "introuvable"
+    refus = client.post("/api/animes/1/episodes", json={"numero": 9, "lien": "local:../secret.mp4"})
+    assert refus.status_code == 400
 
 
 def test_csrf_actif(tmp_path):
     c = create_app({**config(tmp_path), "WTF_CSRF_ENABLED": True}).test_client()
-    assert c.post("/installation", data={"nom": "a"}).status_code == 400
+    compte = {"nom": "a", "email": "a@b.fr", "motDePasse": "motdepasse"}
+    assert c.post("/api/installation", json=compte).json["code"] == "csrf"
+    jeton = {"X-CSRFToken": c.get("/api/session").json["jeton"]}
+    assert c.post("/api/installation", json=compte, headers=jeton).status_code == 200
+    assert c.delete("/api/profils/1").json["code"] == "csrf"
 
 
 def test_ancienne_base(tmp_path):
@@ -144,8 +179,8 @@ def test_ancienne_base(tmp_path):
     base.close()
     app = create_app(config(tmp_path))
     c = app.test_client()
-    assert c.post("/connexion", data={"email": "a@b.fr", "mot_de_passe": "clair"}).location == "/"
-    assert "Ancien" in c.get("/").text
+    assert c.post("/api/connexion", json={"email": "a@b.fr", "motDePasse": "clair"}).status_code == 200
+    assert "Ancien" == c.get("/api/catalogue").json["animes"][0]["titre"]
     with app.app_context():
         assert Utilisateur.query.one().motDePasse.startswith("scrypt:")
 
@@ -153,27 +188,31 @@ def test_ancienne_base(tmp_path):
 # --- Profils ---
 
 def test_profils_separes(app, client):
-    client.post("/progression/1", json={"position": 50, "duree": 100})
-    client.post("/anime/1/liste")
-    client.post("/anime/1/note", data={"valeur": 4})
-    client.post("/profils", data={"nom": "Zoé"})
-    client.post("/profils/2/choisir")
-    assert "Reprendre" not in client.get("/anime/1").text
-    assert "Votre liste est vide" in client.get("/?liste=1").text
-    assert "4 / 5" not in client.get("/stats").text
-    client.post("/profils/1/choisir")
-    assert "4 / 5" in client.get("/stats").text
-    client.post("/anime/1/note", data={"valeur": 4})  # recliquer efface
-    assert "4 / 5" not in client.get("/stats").text
+    client.post("/api/episodes/1/progression", json={"position": 50, "duree": 100})
+    client.put("/api/animes/1/liste", json={"dansListe": True})
+    client.put("/api/animes/1/note", json={"note": 4})
+    zoe = client.post("/api/profils", json={"nom": "Zoé"}).json["id"]
+    client.post(f"/api/profils/{zoe}/choisir")
+    fiche = client.get("/api/animes/1").json
+    assert (fiche["commence"], fiche["dansListe"], fiche["note"]) == (False, False, 0)
+    assert client.get("/api/catalogue").json["reprendre"] == []
+    client.post("/api/profils/1/choisir")
+    fiche = client.get("/api/animes/1").json
+    assert (fiche["commence"], fiche["dansListe"], fiche["note"]) == (True, True, 4)
+    client.put("/api/animes/1/note", json={"note": 0})
+    assert client.get("/api/stats").json["notes"] == []
+    assert client.put("/api/animes/1/note", json={"note": 6}).status_code == 400
 
     # une nouvelle connexion avec plusieurs profils demande qui regarde
     autre = app.test_client()
-    autre.post("/connexion", data={"email": "a@b.fr", "mot_de_passe": "motdepasse"})
-    assert autre.get("/").location == "/profils"
-    assert autre.get("/profils").status_code == 200
+    autre.post("/api/connexion", json={"email": "a@b.fr", "motDePasse": "motdepasse"})
+    etat = autre.get("/api/session").json
+    assert etat["profil"] is None and len(etat["profils"]) == 2
+    assert autre.get("/api/catalogue").status_code == 409
 
-    client.post("/profils/1/supprimer")
-    client.post("/profils/2/supprimer")  # le dernier reste
+    client.delete("/api/profils/1")
+    client.post(f"/api/profils/{zoe}/choisir")
+    assert client.delete(f"/api/profils/{zoe}").status_code == 400  # le dernier reste
     with app.app_context():
         assert [p.nom for p in Profil.query] == ["Zoé"]
         assert Suivi.query.count() == Favori.query.count() == 0
@@ -182,15 +221,17 @@ def test_profils_separes(app, client):
 def test_profil_d_un_autre_compte(app, client):
     app.test_cli_runner().invoke(args=["creer-compte", "--nom", "B", "--email", "b@b.fr",
                                        "--mot-de-passe", "motdepasse"])
-    assert client.post("/profils/2/choisir").status_code == 404
-    assert client.post("/profils/2/supprimer").status_code == 404
+    assert client.post("/api/profils/2/choisir").status_code == 404
+    assert client.patch("/api/profils/2", json={"nom": "x"}).status_code == 404
+    assert client.delete("/api/profils/2").status_code == 404
 
 
 def test_statistiques(client):
     for _ in range(2):
-        client.post("/progression/1", json={"position": 95, "duree": 100, "regarde": 1800})
-    page = client.get("/stats").text
-    assert "1 h 00" in page and "Mon anime" in page
+        client.post("/api/episodes/1/progression", json={"position": 95, "duree": 100, "regarde": 1800})
+    stats = client.get("/api/stats").json
+    assert (stats["secondes"], stats["vus"], stats["jours"][-1]["minutes"]) == (3600, 1, 60)
+    assert stats["historique"][0]["titre"] == "Mon anime"
 
 
 # --- Saisons et import automatique ---
@@ -207,13 +248,13 @@ def test_saisons(app, client, tmp_path):
         fichier = tmp_path / "animes" / "Grande série" / chemin
         fichier.parent.mkdir(parents=True, exist_ok=True)
         fichier.write_bytes(b"x")
-    client.post("/scanner")
+    client.post("/api/scanner")
     with app.app_context():
         fiche = Anime.query.filter_by(nomA="Grande série").one()
         assert [(e.saison, e.numeroEpisode) for e in fiche.episodes] == [(1, 1), (2, 1), (3, 5), (0, 1)]
         assert fiche.episodes[1].libelle == "Saison 2, épisode 1"
         numero = fiche.idAnime
-    assert "Saison 3" in client.get(f"/anime/{numero}?saison=2").text
+    assert client.get(f"/api/animes/{numero}").json["saisons"] == [1, 2, 3, 0]
 
 
 def test_regroupe_les_anciennes_fiches_par_saison(app, client, tmp_path):
@@ -229,7 +270,7 @@ def test_regroupe_les_anciennes_fiches_par_saison(app, client, tmp_path):
         db.session.add(Suivi(idProfil=1, idEpisode=dernier, position=5, duree=10))
         db.session.add(Favori(idProfil=1, idAnime=fiche.idAnime))
         db.session.commit()
-    client.post("/scanner")
+    client.post("/api/scanner")
     with app.app_context():
         serie = Anime.query.filter(Anime.nomA.startswith("Série")).one()
         assert serie.nomA == "Série" and [e.saison for e in serie.episodes] == [1, 2]
@@ -246,12 +287,12 @@ def test_import_automatique(app, client, tmp_path):
     assert surveillance.passer() is None       # encore en cours de copie
     assert surveillance.passer()["episodes"] == 1
 
-    client.post("/episode/3/supprimer")        # retiré : ne doit pas revenir tout seul
+    client.delete("/api/episodes/3")        # retiré : ne doit pas revenir tout seul
     assert surveillance.passer() is None and surveillance.passer() is None
-    client.post("/scanner")
+    client.post("/api/scanner")
     with app.app_context():
         assert Episode.query.count() == 2
-    client.post("/scanner", data={"retires": "1"})
+    client.post("/api/scanner", json={"retires": True})
     with app.app_context():
         assert Episode.query.count() == 3
 
@@ -259,13 +300,14 @@ def test_import_automatique(app, client, tmp_path):
 # --- Opening ---
 
 def test_opening(client):
-    client.post("/anime/1/opening", data={"episode": 1, "debut": "1:20", "fin": "2:50"})
-    assert 'data-opening="80,170"' in client.get("/regarder/2").text
+    regler = lambda debut, fin: client.put("/api/animes/1/opening", json={"debut": debut, "fin": fin})
+    regler("1:20", "2:50")
+    assert client.get("/api/episodes/2").json["opening"] == [80, 170]
     for debut, fin in (("2:00", "1:00"), ("1:75", "3:00"), ("", "1:00"), ("abc", "1:00")):
-        client.post("/anime/1/opening", data={"episode": 1, "debut": debut, "fin": fin})
-        assert 'data-opening="80,170"' in client.get("/regarder/1").text
-    client.post("/anime/1/opening", data={"episode": 1, "debut": "", "fin": ""})
-    assert "data-opening" not in client.get("/regarder/1").text
+        assert regler(debut, fin).status_code == 400
+    assert client.get("/api/episodes/1").json["opening"] == [80, 170]
+    regler("", "")
+    assert client.get("/api/episodes/1").json["opening"] is None
 
 
 # --- AniList (faux serveur local) ---
@@ -300,7 +342,7 @@ def anilist(app):
 
 
 def test_anilist_automatique(app, client, anilist):
-    client.post("/ajouter", data={"nom": "Inconnu au bataillon", "resume": "Le mien"})
+    client.post("/api/animes", json={"titre": "Inconnu au bataillon", "resume": "Le mien"})
     app.extensions["remplissage"].passer()
     app.extensions["remplissage"].passer()  # rien n'est cherché deux fois
     assert anilist == ["Mon anime", "Inconnu au bataillon"]
@@ -310,7 +352,7 @@ def test_anilist_automatique(app, client, anilist):
         assert fiche.resumeAnime == "Ligne 1\n\nLigne & 2"
         assert fiche.affiche.startswith("local:")  # l'image du dossier est gardée
         assert (inconnu.anilist, inconnu.resumeAnime, inconnu.affiche) == (0, "Le mien", None)
-    assert "Mon anime" in client.get("/?genre=Comédie").text
+    assert client.get("/api/catalogue").json["animes"][1]["etiquettes"] == ["Comédie", "Action"]
 
 
 def test_anilist_titre_abrege():
@@ -321,12 +363,12 @@ def test_anilist_titre_abrege():
 
 
 def test_anilist_manuel_et_panne(app, client, anilist):
-    assert "Tout autre chose" in client.get("/anime/1/infos").text
-    client.post("/anime/1/infos", data={"q": "x", "choix": "7"})
+    assert len(client.get("/api/animes/1/anilist").json["resultats"]) == 2
+    client.post("/api/animes/1/anilist", json={"q": "x", "choix": 7})
     with app.app_context():
         assert db.session.get(Anime, 1).affiche == "https://img.example/7.jpg"
     app.config["ANILIST_URL"] = "http://127.0.0.1:9/"
-    assert "injoignable" in client.get("/anime/1/infos").text
+    assert "injoignable" in client.get("/api/animes/1/anilist").json["erreur"]
 
 
 # --- Conversion ---
@@ -343,19 +385,18 @@ def test_conversion_mkv(app, client, tmp_path, codec, copie):
                     "-map", "0", "-map", "1", "-map", "2", "-map_chapters", "3", "-c:v", codec,
                     "-pix_fmt", "yuv420p", "-c:a", "ac3", "-c:s", "ass", mkv], check=True,
                    capture_output=True)
-    client.post("/scanner")
-    page = client.get("/regarder/3").text
-    assert 'id="conversion" >' in page and "<video" not in page
-    assert client.post("/conversion/3").json["etat"] in ("attente", "cours", "pret")
+    client.post("/api/scanner")
+    assert client.get("/api/episodes/3").json["genre"] == "conversion"
+    assert client.post("/api/episodes/3/conversion").json["etat"] in ("attente", "cours", "pret")
     limite = time.time() + 40
-    while client.get("/conversion/3").json["etat"] != "pret":
-        assert client.get("/conversion/3").json["etat"] != "echec" and time.time() < limite
+    while client.get("/api/episodes/3/conversion").json["etat"] != "pret":
+        assert client.get("/api/episodes/3/conversion").json["etat"] != "echec" and time.time() < limite
         time.sleep(.1)
-    page = client.get("/regarder/3").text
-    assert "<video" in page and 'data-opening="2,32"' in page
-    assert "Bonjour" in client.get("/sous-titres/3").text
+    episode = client.get("/api/episodes/3").json
+    assert (episode["genre"], episode["converti"], episode["opening"]) == ("video", True, [2, 32])
+    assert "Bonjour" in client.get(episode["sousTitres"]).text
     converti = next((tmp_path / "cache").glob("*.mp4"))
-    assert client.get("/video/3").data == converti.read_bytes()
+    assert client.get(episode["adresse"]).data == converti.read_bytes()
     codecs = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_name",
                              "-of", "csv=p=0", converti], capture_output=True, text=True).stdout.split()
     assert codecs == ["h264", "aac"]
@@ -364,9 +405,9 @@ def test_conversion_mkv(app, client, tmp_path, codec, copie):
 
 @pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg absent")
 def test_conversion_impossible(client):
-    client.post("/conversion/2?forcer=1")  # 02.mp4 n'est pas une vidéo
+    client.post("/api/episodes/2/conversion", json={"forcer": True})  # 02.mp4 n'est pas une vidéo
     limite = time.time() + 10
-    while client.get("/conversion/2").json["etat"] != "echec":
+    while client.get("/api/episodes/2/conversion").json["etat"] != "echec":
         assert time.time() < limite
         time.sleep(.05)
 

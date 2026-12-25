@@ -84,6 +84,19 @@ SQLite par défaut, dans `instance/`. Pour réutiliser une base MySQL, dont cell
 renseigner `DATABASE_URL` dans `.env`. Les tables et colonnes manquantes sont ajoutées au démarrage,
 et les anciens mots de passe en clair sont hachés à la première connexion.
 
+## Modifier le site
+
+- `api/` : le serveur Flask (base de données, import, conversion, API JSON sous `/api`).
+- `web/` : l'interface React. Sa version construite est dans `api/static/` et fait partie du dépôt :
+  Node n'est donc utile que pour la modifier. Ne rien changer à la main dans `api/static/`.
+
+```bash
+cd web
+npm install
+npm run dev      # http://localhost:5173, avec Flask lancé à côté sur le port 5000
+npm run build    # à relancer avant de committer
+```
+
 ## Tests
 
 ```bash

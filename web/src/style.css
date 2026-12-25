@@ -224,3 +224,8 @@ td:not(:first-child), th:not(:first-child) { text-align: right; white-space: now
     .affiche-titre { font-size: 1.05rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* États */
+.bouton:disabled, .lien:disabled { opacity: .55; cursor: default; }
+.chargement { padding: 12vh 0; text-align: center; margin-inline: auto; color: var(--doux); animation: apparaitre .2s .3s backwards; }
+@keyframes apparaitre { from { opacity: 0; } }

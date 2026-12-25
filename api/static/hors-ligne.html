@@ -8,6 +8,6 @@
 <body>
 <img src="/static/img/logo.png" alt="Anime Channel">
 <p>Le site est injoignable. Vérifiez que l'ordinateur qui l'héberge est allumé et connecté.</p>
-<button onclick="location.href = location.pathname === '/hors-ligne' ? '/' : location.href">Réessayer</button>
+<button onclick="location.href = location.pathname.endsWith('hors-ligne.html') ? '/' : location.href">Réessayer</button>
 </body>
 </html>

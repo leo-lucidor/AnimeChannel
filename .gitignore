@@ -5,3 +5,4 @@ __pycache__/
 .pytest_cache/
 instance/
 animes/
+node_modules/
