@@ -1,0 +1,14 @@
+{% macro affiche(anime) %}
+<span class="affiche">
+    <span class="affiche-titre" aria-hidden="true">{{ anime.nomA }}</span>
+    {% if url_affiche(anime) %}<img src="{{ url_affiche(anime) }}" alt="" loading="lazy" onerror="this.remove()">{% endif %}
+</span>
+{% endmacro %}
+
+{% macro barre(progression) %}
+{% if progression and progression.pourcent %}
+<span class="barre" role="img" aria-label="{{ progression.pourcent }} % regardé"><span style="width: {{ progression.pourcent }}%"></span></span>
+{% endif %}
+{% endmacro %}
+
+{% macro jeton() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}

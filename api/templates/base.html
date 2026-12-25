@@ -2,35 +2,37 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>{% block titre %}Accueil{% endblock %} - Anime Channel</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fjalla+One&display=swap" rel="stylesheet">
-    {% block style %}
-    {% endblock %}
-    <title>Anime Channel - Accueil</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
 </head>
 <body>
-    <header>
+    {% if utilisateur %}
+    <header class="entete">
+        <a class="logo" href="{{ url_for('home') }}"><img src="{{ url_for('static', filename='img/logo.png') }}" alt="Anime Channel, accueil" width="142" height="40"></a>
+        <form class="recherche" action="{{ url_for('home') }}" role="search">
+            <input type="search" name="q" value="{{ recherche or '' }}" placeholder="Rechercher un anime" aria-label="Rechercher un anime">
+        </form>
         <nav>
-            <ul>
-                <li><a href="{{ url_for('home') }}"><img class="logo" src="{{ url_for('static', filename='img/logo.png') }}" alt="AnimeChannel"></a></li>
-                {% if 'utilisateur' in session %}
-                <li><p class="name-title">Vous êtes connecter en tant que  {{ session['utilisateur'][2] }}</p></li>
-                <li><a href="{{ url_for('logout') }}"><img class="deconnexion" src="{{ url_for('static', filename='img/se-deconnecter.png') }}" alt="deconnexion"></a></li>
-                {% endif %}
-            </ul>
+            <a href="{{ url_for('home', liste=1) }}">Ma liste</a>
+            <a href="{{ url_for('ajouter') }}">Ajouter</a>
+            <form action="{{ url_for('deconnexion') }}" method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="lien" title="Connecté en tant que {{ utilisateur.nom }}">Déconnexion</button>
+            </form>
         </nav>
     </header>
+    {% endif %}
     <main>
-        {% block content %}
-        {% endblock %}
+        {% for message in get_flashed_messages() %}
+        <p class="message" role="status">{{ message }}</p>
+        {% endfor %}
+        {% block content %}{% endblock %}
     </main>
-    <footer>
-        <p>© 2023 - Anime Channel</p>
-    </footer>
-    {% block script %}
-    {% endblock %}
+    {% block script %}{% endblock %}
 </body>
 </html>
